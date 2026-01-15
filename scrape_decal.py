@@ -6,6 +6,11 @@ Scrapes inspection reports, violations, and incidents from Georgia's
 Department of Early Care and Learning (DECAL) provider database.
 
 Focuses on metro Atlanta area counties.
+
+Features:
+- Zip code to county mapping for identifying metro Atlanta providers
+- Provider ID scanning to discover providers
+- Inspection report parsing with safety concern flagging
 """
 
 import csv
@@ -24,6 +29,76 @@ METRO_ATLANTA_COUNTIES = [
     "Meriwether", "Morgan", "Newton", "Paulding", "Pickens", "Pike",
     "Rockdale", "Spalding", "Walton"
 ]
+
+# Zip code to county mapping for metro Atlanta area
+ZIP_TO_COUNTY = {
+    # Fulton County
+    "30301": "Fulton", "30302": "Fulton", "30303": "Fulton", "30304": "Fulton", "30305": "Fulton",
+    "30306": "Fulton", "30308": "Fulton", "30309": "Fulton", "30310": "Fulton",
+    "30311": "Fulton", "30312": "Fulton", "30313": "Fulton", "30314": "Fulton", "30315": "Fulton",
+    "30318": "Fulton", "30324": "Fulton", "30326": "Fulton", "30327": "Fulton", "30328": "Fulton",
+    "30331": "Fulton", "30332": "Fulton", "30334": "Fulton", "30336": "Fulton", "30337": "Fulton",
+    "30342": "Fulton", "30344": "Fulton", "30349": "Fulton", "30350": "Fulton", "30363": "Fulton",
+    "30075": "Fulton", "30076": "Fulton", "30077": "Fulton",  # Roswell
+    # DeKalb County
+    "30002": "DeKalb", "30021": "DeKalb", "30030": "DeKalb", "30032": "DeKalb", "30033": "DeKalb",
+    "30034": "DeKalb", "30035": "DeKalb", "30037": "DeKalb", "30038": "DeKalb", "30058": "DeKalb",
+    "30079": "DeKalb", "30083": "DeKalb", "30084": "DeKalb", "30087": "DeKalb", "30088": "DeKalb",
+    "30307": "DeKalb", "30316": "DeKalb", "30317": "DeKalb", "30319": "DeKalb", "30322": "DeKalb",
+    "30329": "DeKalb", "30338": "DeKalb", "30340": "DeKalb", "30341": "DeKalb", "30345": "DeKalb",
+    "30346": "DeKalb", "30360": "DeKalb",
+    # Cobb County
+    "30060": "Cobb", "30062": "Cobb", "30064": "Cobb", "30066": "Cobb", "30067": "Cobb",
+    "30068": "Cobb", "30080": "Cobb", "30082": "Cobb", "30106": "Cobb", "30126": "Cobb",
+    "30127": "Cobb", "30144": "Cobb", "30152": "Cobb", "30168": "Cobb", "30339": "Cobb",
+    # Gwinnett County
+    "30017": "Gwinnett", "30019": "Gwinnett", "30024": "Gwinnett", "30043": "Gwinnett",
+    "30044": "Gwinnett", "30045": "Gwinnett", "30046": "Gwinnett", "30047": "Gwinnett",
+    "30052": "Gwinnett", "30071": "Gwinnett", "30078": "Gwinnett", "30091": "Gwinnett",
+    "30092": "Gwinnett", "30093": "Gwinnett", "30095": "Gwinnett", "30096": "Gwinnett",
+    "30097": "Gwinnett", "30099": "Gwinnett", "30518": "Gwinnett", "30519": "Gwinnett",
+    # Clayton County
+    "30236": "Clayton", "30237": "Clayton", "30238": "Clayton", "30250": "Clayton",
+    "30260": "Clayton", "30274": "Clayton", "30297": "Clayton", "30298": "Clayton",
+    "30354": "Clayton",
+    # Henry County
+    "30228": "Henry", "30233": "Henry", "30248": "Henry", "30252": "Henry", "30253": "Henry",
+    "30273": "Henry", "30281": "Henry", "30288": "Henry",
+    # Cherokee County
+    "30102": "Cherokee", "30107": "Cherokee", "30114": "Cherokee", "30115": "Cherokee",
+    "30142": "Cherokee", "30183": "Cherokee", "30188": "Cherokee", "30189": "Cherokee",
+    # Forsyth County
+    "30004": "Forsyth", "30028": "Forsyth", "30040": "Forsyth", "30041": "Forsyth",
+    # Douglas County
+    "30122": "Douglas", "30134": "Douglas", "30135": "Douglas",
+    # Fayette County
+    "30214": "Fayette", "30215": "Fayette", "30269": "Fayette",
+    # Rockdale County
+    "30012": "Rockdale", "30013": "Rockdale", "30094": "Rockdale",
+    # Newton County
+    "30014": "Newton", "30016": "Newton", "30054": "Newton", "30055": "Newton", "30056": "Newton",
+    # Coweta County
+    "30263": "Coweta", "30265": "Coweta", "30276": "Coweta", "30277": "Coweta",
+    # Hall County
+    "30501": "Hall", "30503": "Hall", "30504": "Hall", "30506": "Hall", "30507": "Hall",
+    "30542": "Hall",
+    # Paulding County
+    "30132": "Paulding", "30141": "Paulding", "30157": "Paulding",
+    # Carroll County
+    "30116": "Carroll", "30117": "Carroll", "30118": "Carroll", "30180": "Carroll",
+    # Bartow County
+    "30103": "Bartow", "30120": "Bartow", "30121": "Bartow", "30145": "Bartow",
+    # Barrow County
+    "30620": "Barrow", "30680": "Barrow",
+    # Walton County
+    "30025": "Walton", "30052": "Walton", "30655": "Walton", "30656": "Walton",
+    # Spalding County
+    "30223": "Spalding", "30224": "Spalding",
+    # Dawson County
+    "30534": "Dawson",
+    # Pickens County
+    "30143": "Pickens", "30148": "Pickens",
+}
 
 # Base URLs
 BASE_URL = "https://families.decal.ga.gov"
@@ -89,6 +164,10 @@ class DECALScraper:
         print(f"Searching providers in {county} County...")
         return providers
 
+    def get_county_from_zip(self, zip_code: str) -> Optional[str]:
+        """Get county name from zip code using the ZIP_TO_COUNTY mapping."""
+        return ZIP_TO_COUNTY.get(zip_code)
+
     def get_provider_details(self, provider_id: int) -> Optional[dict]:
         """
         Get details for a specific provider including inspection history.
@@ -111,53 +190,63 @@ class DECALScraper:
             "name": "",
             "address": "",
             "county": "",
+            "zip_code": "",
             "status": "",
             "quality_rating": "",
             "licensed_capacity": "",
             "inspections": []
         }
 
-        # Parse provider name - try multiple sources
-        # Look for h1 or h2 with the actual provider name
-        for heading in soup.find_all(["h1", "h2", "h3"]):
-            text = heading.get_text(strip=True)
-            # Skip generic headings
-            if text and text.lower() not in ["child care provider", "find child care provider", ""]:
-                if not text.startswith("CCLC") and "inspection" not in text.lower():
-                    # Remove license ID suffix (CCLC-XXXXX)
-                    text = re.sub(r"CCLC-\d+$", "", text).strip()
-                    if text and "find child care" not in text.lower():
-                        provider["name"] = text
+        # Get page text for parsing
+        page_text = soup.get_text(" ", strip=True)
+
+        # Check if this is a valid provider page
+        if len(page_text) < 500 or "provider not found" in page_text.lower():
+            return None
+
+        # Extract provider name - best method: look for the specific span ID
+        name_elem = soup.find("span", id="Content_Main_lblFacilityName")
+        if name_elem:
+            provider["name"] = name_elem.get_text(strip=True)
+
+        # Fallback: look for div.pull-left inside panel-heading
+        if not provider["name"]:
+            panel_heading = soup.find("div", class_="panel-heading")
+            if panel_heading:
+                pull_left = panel_heading.find("div", class_="pull-left")
+                if pull_left:
+                    provider["name"] = pull_left.get_text(strip=True)
+
+        # Another fallback: look for text before CCLC in panel-heading
+        if not provider["name"]:
+            for elem in soup.find_all(["h1", "h2", "h3", "div"]):
+                text = elem.get_text(strip=True)
+                if "CCLC-" in text:
+                    name = re.sub(r'\s*CCLC-\d+\s*', '', text).strip()
+                    if name and len(name) > 2 and "Child Care" not in name:
+                        provider["name"] = name
                         break
 
-        # Try to find name near the license ID
-        if not provider["name"]:
-            license_elem = soup.find(string=re.compile(r"CCLC-\d+|License", re.I))
-            if license_elem:
-                parent = license_elem.find_parent(["div", "section"])
-                if parent:
-                    heading = parent.find(["h1", "h2", "h3", "strong"])
-                    if heading:
-                        provider["name"] = heading.get_text(strip=True)
+        # Extract address and zip code
+        # Look for Georgia address pattern
+        addr_match = re.search(r'(\d+[^,]+,\s*[^,]+,\s*GA\s*(\d{5})(?:-\d{4})?)', page_text)
+        if addr_match:
+            provider["address"] = addr_match.group(1)
+            provider["zip_code"] = addr_match.group(2)
+            provider["county"] = self.get_county_from_zip(addr_match.group(2)) or ""
 
-        # Fallback: look for any element with provider name pattern
-        if not provider["name"]:
-            # Look for text that looks like a business name (capitalized words)
-            for elem in soup.find_all(["span", "div", "p"]):
-                text = elem.get_text(strip=True)
-                if (text and len(text) > 5 and len(text) < 100 and
-                    any(word in text.lower() for word in ["daycare", "learning", "academy", "center", "childcare", "children"])):
-                    provider["name"] = text
-                    break
+        # If no address found, try to find zip code alone
+        if not provider["zip_code"]:
+            zip_match = re.search(r'\b(\d{5})(?:-\d{4})?\b', page_text)
+            if zip_match:
+                provider["zip_code"] = zip_match.group(1)
+                provider["county"] = self.get_county_from_zip(zip_match.group(1)) or ""
 
-        # Final cleanup: remove license ID from name if present
-        if provider["name"]:
-            provider["name"] = re.sub(r"CCLC-\d+", "", provider["name"]).strip()
-
-        # Parse address
-        addr_elem = soup.find("address") or soup.find(class_=re.compile(r"address", re.I))
-        if addr_elem:
-            provider["address"] = addr_elem.get_text(" ", strip=True)
+        # Parse address from dedicated element if not found
+        if not provider["address"]:
+            addr_elem = soup.find("address") or soup.find(class_=re.compile(r"address", re.I))
+            if addr_elem:
+                provider["address"] = addr_elem.get_text(" ", strip=True)
 
         # Look for quality rating
         rating_elem = soup.find(string=re.compile(r"quality.*rat", re.I))
@@ -272,21 +361,95 @@ class DECALScraper:
 
         return details
 
-    def scrape_metro_atlanta(self, sample_ids: list[int] = None):
+    def scan_provider_ids(self, start_id: int, end_id: int, metro_only: bool = True) -> list[dict]:
+        """
+        Scan a range of provider IDs to discover providers.
+
+        Args:
+            start_id: Starting provider ID
+            end_id: Ending provider ID (exclusive)
+            metro_only: If True, only return providers in metro Atlanta counties
+
+        Returns:
+            List of provider info dictionaries
+        """
+        found_providers = []
+        total = end_id - start_id
+
+        print(f"Scanning provider IDs {start_id} to {end_id}...")
+
+        for i, pid in enumerate(range(start_id, end_id)):
+            if (i + 1) % 50 == 0:
+                print(f"  Progress: {i + 1}/{total} ({len(found_providers)} found)")
+
+            provider = self.get_provider_details(pid)
+
+            if provider:
+                is_metro = provider.get("county") in METRO_ATLANTA_COUNTIES
+
+                if not metro_only or is_metro:
+                    found_providers.append(provider)
+                    county_str = provider.get("county") or "Unknown County"
+                    print(f"  Found: {provider['name'][:40]} ({county_str})")
+
+        print(f"Scan complete. Found {len(found_providers)} providers.")
+        return found_providers
+
+    def discover_metro_providers(self, id_ranges: list[tuple] = None) -> list[int]:
+        """
+        Discover provider IDs in metro Atlanta by scanning ID ranges.
+
+        Args:
+            id_ranges: List of (start, end) tuples to scan. If None, uses default ranges.
+
+        Returns:
+            List of discovered provider IDs
+        """
+        if id_ranges is None:
+            # Default ranges based on known provider IDs
+            id_ranges = [
+                (1, 100),
+                (3200, 3400),
+                (4000, 4200),
+                (12800, 13000),
+                (13600, 13800),
+                (27100, 27300),
+                (39000, 39300),
+                (62200, 62400),
+            ]
+
+        all_ids = []
+
+        for start, end in id_ranges:
+            providers = self.scan_provider_ids(start, end, metro_only=True)
+            for p in providers:
+                self.providers.append(p)
+                all_ids.append(p["id"])
+
+        return all_ids
+
+    def scrape_metro_atlanta(self, sample_ids: list[int] = None, discover: bool = False):
         """
         Scrape providers in metro Atlanta area.
 
         Args:
             sample_ids: Optional list of specific provider IDs to scrape
                        (useful for testing)
+            discover: If True, scan ID ranges to discover providers
         """
-        if sample_ids:
+        if discover:
+            print("Discovering metro Atlanta providers by scanning ID ranges...")
+            print("This may take a while...")
+            self.discover_metro_providers()
+            print(f"\nDiscovered {len(self.providers)} metro Atlanta providers")
+        elif sample_ids:
             print(f"Scraping {len(sample_ids)} sample providers...")
             for pid in sample_ids:
                 provider = self.get_provider_details(pid)
                 if provider:
                     self.providers.append(provider)
-                    print(f"  Found: {provider['name']} - {len(provider['inspections'])} inspections")
+                    county_str = provider.get("county") or "Unknown"
+                    print(f"  Found: {provider['name']} ({county_str}) - {len(provider['inspections'])} inspections")
         else:
             # Full scrape would iterate through county searches
             for county in METRO_ATLANTA_COUNTIES:
@@ -307,6 +470,7 @@ class DECALScraper:
                     "provider_id": provider["id"],
                     "provider_name": provider["name"],
                     "address": provider["address"],
+                    "zip_code": provider.get("zip_code", ""),
                     "county": provider.get("county", ""),
                     "quality_rating": provider.get("quality_rating", ""),
                     "compliance_status": provider.get("status", ""),
@@ -323,6 +487,7 @@ class DECALScraper:
                     "provider_id": provider["id"],
                     "provider_name": provider["name"],
                     "address": provider["address"],
+                    "zip_code": provider.get("zip_code", ""),
                     "county": provider.get("county", ""),
                     "quality_rating": provider.get("quality_rating", ""),
                     "compliance_status": provider.get("status", ""),
@@ -350,13 +515,37 @@ class DECALScraper:
 
 def main():
     """Main entry point."""
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="Georgia DECAL Daycare Safety Database Scraper"
+    )
+    parser.add_argument(
+        "--discover",
+        action="store_true",
+        help="Discover providers by scanning ID ranges (slower but finds more providers)"
+    )
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=1.0,
+        help="Delay between requests in seconds (default: 1.0)"
+    )
+    parser.add_argument(
+        "--output",
+        type=str,
+        default="daycare_safety_data.csv",
+        help="Output CSV filename (default: daycare_safety_data.csv)"
+    )
+    args = parser.parse_args()
+
     print("=" * 60)
     print("Georgia DECAL Daycare Safety Database Scraper")
     print("=" * 60)
     print()
 
     # Initialize scraper
-    scraper = DECALScraper(delay=1.5)
+    scraper = DECALScraper(delay=args.delay)
 
     # Sample provider IDs from metro Atlanta for testing
     # These are real IDs found in the DECAL system
@@ -372,25 +561,42 @@ def main():
         13668,   # Children's Delight Daycare & Learning Center
     ]
 
-    print("Note: The DECAL website uses ASP.NET postbacks which require")
-    print("special handling. This demo scrapes sample provider pages.")
-    print()
-    print("For full county-wide scraping, consider:")
-    print("  1. Using Selenium/Playwright for JavaScript rendering")
-    print("  2. Using the official data export + supplementing with scraping")
-    print()
+    if args.discover:
+        print("Discovery mode enabled - scanning ID ranges for metro Atlanta providers")
+        print("This may take 30-60 minutes depending on the ID ranges...")
+        print()
+    else:
+        print("Using sample provider IDs. Use --discover to scan for more providers.")
+        print()
 
-    # Scrape sample providers
-    scraper.scrape_metro_atlanta(sample_ids=sample_ids)
+    # Scrape providers
+    if args.discover:
+        scraper.scrape_metro_atlanta(discover=True)
+    else:
+        scraper.scrape_metro_atlanta(sample_ids=sample_ids)
 
     # Export to CSV
-    output_file = scraper.export_to_csv("daycare_safety_data.csv")
+    output_file = scraper.export_to_csv(args.output)
 
+    # Print summary
     print()
     print("=" * 60)
     print("Scraping complete!")
     if output_file:
         print(f"Data saved to: {output_file}")
+        print(f"Total providers: {len(scraper.providers)}")
+
+        # Count concerning inspections
+        total_inspections = 0
+        concerning = 0
+        for p in scraper.providers:
+            for insp in p.get("inspections", []):
+                total_inspections += 1
+                if insp.get("is_concerning"):
+                    concerning += 1
+
+        print(f"Total inspections: {total_inspections}")
+        print(f"Concerning reports: {concerning}")
     print("=" * 60)
 
 
